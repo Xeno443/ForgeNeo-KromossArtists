@@ -3,6 +3,8 @@
 Use the [Kromoss artist embeddings](https://huggingface.co/lodestones/kromoss-artist-embeddings) in
 [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo) by typing `@artist` in the prompt.
 
+**Version 0.1** - an early version that hasn't been tested much yet.
+
 ## Requirements
 
 - A Forge Neo version with Moss-Image support
