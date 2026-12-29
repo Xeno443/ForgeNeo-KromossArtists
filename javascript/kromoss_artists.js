@@ -1,4 +1,4 @@
-// "@artist" suggestions in the positive prompt boxes, only while a Moss preset or checkpoint is selected.
+// "@artist" suggestions in the positive prompt boxes, only while the panel is on and a Moss preset or checkpoint is selected.
 (function () {
     const PROMPTS = "#txt2img_prompt textarea, #img2img_prompt textarea, #hires_prompt textarea";
 
@@ -12,6 +12,12 @@
     function mossActive() {
         const fields = gradioApp().querySelectorAll("#forge_ui_preset input, #setting_sd_model_checkpoint input");
         return [...fields].some((field) => /moss/i.test(field.value));
+    }
+
+    function panelOn(textarea) {
+        const tab = textarea.closest("#img2img_prompt") ? "img2img" : "txt2img";
+        const checkbox = document.getElementById(`script_${tab}_kromoss_artists_enable-visible-checkbox`);
+        return checkbox !== null && checkbox.checked;
     }
 
     // The "@..." being typed: from the last "@" in this comma-separated part up to the caret.
@@ -84,7 +90,7 @@
     }
 
     function update(textarea) {
-        const tag = mossActive() ? currentTag(textarea) : null;
+        const tag = mossActive() && panelOn(textarea) ? currentTag(textarea) : null;
         if (!tag) return hide();
         box = textarea;
         clearTimeout(timer);

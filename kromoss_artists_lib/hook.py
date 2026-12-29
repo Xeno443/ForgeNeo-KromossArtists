@@ -17,7 +17,7 @@ log = logging.getLogger("kromoss_artists")
 
 @dataclass
 class State:
-    enabled: bool = True
+    enabled: bool = False
     mode: str = "concat"
     strength: float = 1.0
     path: Path | None = None
@@ -47,7 +47,7 @@ def _encode(original, engine, texts, images):
     if not STATE.enabled or not any("@" in t for t in texts):
         return original(engine, texts, images)
     if STATE.path is None or not STATE.path.is_file():
-        log.warning('No artist table found - use "Download / update table" in the Kromoss Artists panel. "@" tags are treated as plain text.')
+        log.warning('No artist table found - use "Download / update table" in Settings > Kromoss Artists. "@" tags are treated as plain text.')
         return original(engine, texts, images)
 
     artists = table.load(STATE.path)

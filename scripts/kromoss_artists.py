@@ -6,24 +6,22 @@ from fastapi import FastAPI
 
 from backend.logging import setup_logger
 from kromoss_artists_lib import hook, table
-from modules import errors, script_callbacks, scripts
+from modules import errors, script_callbacks, scripts, shared
 from modules.paths_internal import models_path
 from modules.ui_components import InputAccordion
 
 setup_logger(logging.getLogger("kromoss_artists"))
 
 FOLDER = Path(models_path) / "artist_embeddings"
+SECTION = ("kromoss_artists", "Kromoss Artists")
+AUTOMATIC = "Automatic"
 
 
-def table_choices() -> list[str]:
-    return table.list_tables(FOLDER)
-
-
-def resolve(name: str | None) -> Path | None:
-    """Selected table; falls back to the standard one, then to whatever is there."""
-    choices = table_choices()
-    for candidate in (name, table.TABLE_FILE, *choices):
-        if candidate in choices:
+def table_path() -> Path | None:
+    """Table chosen in the settings; falls back to the standard one, then to whatever is there."""
+    files = table.list_tables(FOLDER)
+    for candidate in (shared.opts.data.get("kromoss_artists_table"), table.TABLE_FILE, *files):
+        if candidate in files:
             return FOLDER / candidate
     return None
 
@@ -36,36 +34,22 @@ class KromossArtists(scripts.Script):
         return scripts.AlwaysVisible
 
     def ui(self, is_img2img):
-        with InputAccordion(True, label=self.title(), elem_id=self.elem_id("enable")) as enabled:
-            gr.Markdown("Type `@artist` in the prompt, e.g. `@wlop, @yuumei, a girl on a beach`. Only affects Moss-Image; made for Kromoss checkpoints.")
-            mode = gr.Radio(["concat", "blend"], value="concat", label="Several artists", info="concat: every artist separately; blend: average them into one style", elem_id=self.elem_id("mode"))
-            strength = gr.Slider(0.0, 2.0, value=1.0, step=0.05, label="Artist strength", info="for all artists; use (@name:0.7) in the prompt for a single one (in blend mode with several artists: its share)", elem_id=self.elem_id("strength"))
-            with gr.Row():
-                choices = table_choices()
-                current = resolve(None)
-                file = gr.Dropdown(choices, value=current.name if current else None, label="Artist table", elem_id=self.elem_id("table"))
-                button = gr.Button("Download / update table", elem_id=self.elem_id("download"))
-            status = gr.Markdown("" if choices else "No artist table installed yet (about 230 MB, licensed for non-commercial use only).")
+        with InputAccordion(False, label=self.title(), elem_id=self.elem_id("enable")) as enabled:
+            mode = gr.Radio(["concat", "blend"], value="concat", label="Artist embeddings blend type", elem_id=self.elem_id("mode"))
+            strength = gr.Slider(0.0, 2.0, value=1.0, step=0.05, label="Global Artist embeddings strength", elem_id=self.elem_id("strength"))
 
-        file.do_not_save_to_config = True
+        self.infotext_fields = [
+            # switch on for images made with an artist, otherwise leave it as it is
+            (enabled, lambda params: True if "Kromoss artist mode" in params else None),
+            (mode, "Kromoss artist mode"),
+            (strength, "Kromoss artist strength"),
+        ]
+        return [enabled, mode, strength]
 
-        def on_download(progress=gr.Progress()):
-            try:
-                message = table.download(FOLDER, lambda f: progress(f, desc="Downloading artist table"))
-            except Exception as e:
-                errors.report("[Kromoss Artists] download failed", exc_info=True)
-                return gr.skip(), f"Download failed: {e}"
-            return gr.update(choices=table_choices(), value=table.TABLE_FILE), message
-
-        button.click(on_download, outputs=[file, status])
-
-        self.infotext_fields = [(mode, "Kromoss artist mode"), (strength, "Kromoss artist strength")]
-        return [enabled, mode, file, strength]
-
-    def process(self, p, enabled=True, mode="concat", file=None, strength=1.0, *args):
+    def process(self, p, enabled=False, mode="concat", strength=1.0, *args):
         hook.STATE.enabled = bool(enabled)
         hook.STATE.mode = "blend" if mode == "blend" else "concat"
-        hook.STATE.path = resolve(file)
+        hook.STATE.path = table_path()
         hook.STATE.strength = max(0.0, float(strength))
 
         if enabled and hook.STATE.path and getattr(p.sd_model, "text_processing_engine_qwen", None).__class__.__name__ == "Qwen359BEngine":
@@ -74,9 +58,54 @@ class KromossArtists(scripts.Script):
                 p.extra_generation_params["Kromoss artist strength"] = hook.STATE.strength
 
 
+def table_args() -> dict:
+    choices = [AUTOMATIC, *table.list_tables(FOLDER)]
+    # a selected file that is gone has to stay in the list, otherwise no setting at all could be applied
+    current = shared.opts.data.get("kromoss_artists_table", AUTOMATIC)
+    if current not in choices:
+        choices.append(current)
+    return {"choices": choices}
+
+
+def download_ui(value="", elem_id=None, **kwargs):
+    """Settings entry with a button; the status text stands in for the option's value."""
+    with gr.Row():
+        button = gr.Button("Download / update table", elem_id="kromoss_artists_download")
+        status = gr.HTML(value, elem_id=elem_id)
+
+    # missing if the user has moved the option to the quicksettings
+    dropdown = shared.settings_components.get("kromoss_artists_table")
+
+    def download(progress=gr.Progress()):
+        try:
+            message = table.download(FOLDER, lambda f: progress(f, desc="Downloading artist table"))
+        except Exception as e:
+            errors.report("[Kromoss Artists] download failed", exc_info=True)
+            message = f"Download failed: {e}"
+        return [message, gr.update(**table_args())] if dropdown else message
+
+    button.click(download, outputs=[status, dropdown] if dropdown else [status])
+    return status
+
+
+def on_ui_settings():
+    def add(key: str, info: shared.OptionInfo):
+        info.section = SECTION
+        info.category_id = "ui"
+        shared.opts.add_option(key, info)
+
+    add(
+        "kromoss_artists_table",
+        shared.OptionInfo(AUTOMATIC, "Artist table", gr.Dropdown, table_args, refresh=lambda: None).info("files in models/artist_embeddings; Automatic uses the downloaded one"),
+    )
+    download = shared.OptionInfo("About 230 MB from Hugging Face, for non-commercial use only.", "", download_ui)
+    download.do_not_save = True
+    add("kromoss_artists_download", download)
+
+
 def on_app_started(_demo, app: FastAPI):
     def search(q: str = "", limit: int = 20):
-        path = hook.STATE.path if hook.STATE.path and hook.STATE.path.is_file() else resolve(None)
+        path = table_path()
         if path is None:
             return {"artists": []}
         try:
@@ -88,4 +117,5 @@ def on_app_started(_demo, app: FastAPI):
 
 
 if hook.install():
+    script_callbacks.on_ui_settings(on_ui_settings)
     script_callbacks.on_app_started(on_app_started)

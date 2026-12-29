@@ -127,7 +127,7 @@ def make_attention(original, image_tokens):
             after = k.shape[1] - before - _bias.shape[1]
             mask = torch.nn.functional.pad(_bias, (before, after))
         # not every attention backend accepts such a mask, PyTorch's does
-        return attention_pytorch(q, k, v, heads, mask[:, None, None].to(q.dtype), **kwargs)
+        return attention_pytorch(q, k, v, heads, mask=mask[:, None, None].to(q.dtype), **kwargs)
 
     return attention_function
 
