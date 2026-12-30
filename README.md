@@ -3,7 +3,7 @@
 Use the [Kromoss artist embeddings](https://huggingface.co/lodestones/kromoss-artist-embeddings) in
 [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo) by typing `@artist` in the prompt.
 
-**Version 0.2** - an early version that hasn't been tested much yet.
+**Version 0.3** - an early version that hasn't been tested much yet.
 
 ## Requirements
 
@@ -11,7 +11,8 @@ Use the [Kromoss artist embeddings](https://huggingface.co/lodestones/kromoss-ar
 - A [Kromoss](https://huggingface.co/lodestones/Kromoss) checkpoint, the Qwen3.5-9B text encoder and the FLUX.2 VAE.
   The embeddings were trained on Kromoss; other Moss-Image checkpoints may respond poorly.
 - The artist table (about 230 MB): click **Download / update table** in Settings > **Kromoss Artists**, or put
-  `artist_embeddings_nolora.safetensors` into `models/artist_embeddings`.
+  `artist_embeddings_nolora.safetensors` into `models/artist_embeddings`. To share the table with ComfyUI, set another
+  folder in the same settings section.
 
 ## Usage
 

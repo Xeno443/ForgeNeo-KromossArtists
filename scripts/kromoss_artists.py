@@ -12,17 +12,23 @@ from modules.ui_components import InputAccordion
 
 setup_logger(logging.getLogger("kromoss_artists"))
 
-FOLDER = Path(models_path) / "artist_embeddings"
+DEFAULT_FOLDER = Path(models_path) / "artist_embeddings"
 SECTION = ("kromoss_artists", "Kromoss Artists")
 AUTOMATIC = "Automatic"
 
 
+def table_folder() -> Path:
+    custom = str(shared.opts.data.get("kromoss_artists_folder") or "").strip().strip('"')
+    return Path(custom) if custom else DEFAULT_FOLDER
+
+
 def table_path() -> Path | None:
     """Table chosen in the settings; falls back to the standard one, then to whatever is there."""
-    files = table.list_tables(FOLDER)
+    folder = table_folder()
+    files = table.list_tables(folder)
     for candidate in (shared.opts.data.get("kromoss_artists_table"), table.TABLE_FILE, *files):
         if candidate in files:
-            return FOLDER / candidate
+            return folder / candidate
     return None
 
 
@@ -59,7 +65,7 @@ class KromossArtists(scripts.Script):
 
 
 def table_args() -> dict:
-    choices = [AUTOMATIC, *table.list_tables(FOLDER)]
+    choices = [AUTOMATIC, *table.list_tables(table_folder())]
     # a selected file that is gone has to stay in the list, otherwise no setting at all could be applied
     current = shared.opts.data.get("kromoss_artists_table", AUTOMATIC)
     if current not in choices:
@@ -78,7 +84,7 @@ def download_ui(value="", elem_id=None, **kwargs):
 
     def download(progress=gr.Progress()):
         try:
-            message = table.download(FOLDER, lambda f: progress(f, desc="Downloading artist table"))
+            message = table.download(table_folder(), lambda f: progress(f, desc="Downloading artist table"))
         except Exception as e:
             errors.report("[Kromoss Artists] download failed", exc_info=True)
             message = f"Download failed: {e}"
@@ -95,8 +101,12 @@ def on_ui_settings():
         shared.opts.add_option(key, info)
 
     add(
+        "kromoss_artists_folder",
+        shared.OptionInfo("", "Artist table folder", gr.Textbox, {"max_lines": 1, "placeholder": str(DEFAULT_FOLDER)}).info("leave empty for models/artist_embeddings; apply the settings before you refresh the list or download"),
+    )
+    add(
         "kromoss_artists_table",
-        shared.OptionInfo(AUTOMATIC, "Artist table", gr.Dropdown, table_args, refresh=lambda: None).info("files in models/artist_embeddings; Automatic uses the downloaded one"),
+        shared.OptionInfo(AUTOMATIC, "Artist table", gr.Dropdown, table_args, refresh=lambda: None).info("Automatic uses the downloaded one"),
     )
     download = shared.OptionInfo("About 230 MB from Hugging Face, for non-commercial use only.", "", download_ui)
     download.do_not_save = True
